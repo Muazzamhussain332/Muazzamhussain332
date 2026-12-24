@@ -1,0 +1,44 @@
+name: Daily contribution city and fish
+on:
+  schedule:
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['scripts/**', 'profile.json', '.github/workflows/profile.yml']
+permissions:
+  contents: write
+concurrency:
+  group: profile-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref_name == github.event.repository.default_branch && github.repository == 'Muazzamhussain332/Muazzamhussain332'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - name: Draw both animations from one GitHub calendar
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/calendar.py "$GITHUB_REPOSITORY_OWNER" | node scripts/build.mjs
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for path in ['assets/hero.svg', 'profile/city-3d.svg', 'profile/fish.svg']:
+              ET.parse(path)
+          PY
+      - name: Save updated panels
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git ls-files --error-unmatch profile/city-3d.svg >/dev/null 2>&1 || [ ! -f README.md ]; then
+            cp scripts/profile.md README.md
+            git add README.md
+          fi
+          git add assets/hero.svg profile/city-3d.svg profile/fish.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh contribution art"
+            git push
+          fi
